@@ -4,6 +4,7 @@ import { citedNumbers, normalizeCitations } from '../lib/citations'
 import { isGuardrailRefusal, readChunk } from '../lib/events'
 import { checkLimits, MemoryLimiter } from '../lib/rate-limit'
 import { queryText } from '../lib/retrieval'
+import { appearanceScript, hslComponents, readAppearance } from '../lib/appearance'
 import { validateTurns } from '../lib/validate'
 import { normalize, topK } from '../lib/vector'
 
@@ -97,5 +98,38 @@ describe('citedNumbers: only the pages an answer cites are listed under it', () 
   it('reads [n] runs and native citations, and nothing from a refusal', () => {
     assert.deepEqual([...citedNumbers('Routing picks per request [1][3]. See also 【2†L4】.')].sort(), [1, 2, 3])
     assert.equal(citedNumbers('I can only help with questions about Inferbase.').size, 0)
+  })
+})
+
+describe('appearance: what a framing page may set', () => {
+  it('reads a scheme and colors, and drops anything that is not one', () => {
+    assert.equal(hslComponents('262,83,58'), '262 83% 58%')
+    assert.equal(hslComponents('219.5,96,39'), '219.5 96% 39%')
+    for (const bad of ['red', '262 83% 58%', '400,10,10', '10,101,10', '1,2', '1,2,3;x', 'url(x),1,2', 12, null]) {
+      assert.equal(hslComponents(bad), null)
+    }
+    assert.deepEqual(readAppearance({ scheme: 'dark', primary: '262,83,58', primary_strong: 'x', other: '1,2,3' }), {
+      scheme: 'dark',
+      variables: { '--primary': '262 83% 58%' },
+    })
+    assert.equal(readAppearance({ scheme: 'sepia' }).scheme, null)
+  })
+
+  it('the head script applies the same reading from the URL', () => {
+    const run = new Function('document', 'location', appearanceScript)
+    const cases: Record<string, string>[] = [
+      { scheme: 'light', primary: '262,83,58', primary_foreground: '0,0,100', primary_strong: 'javascript:1' },
+      { scheme: 'sepia', primary: '400,1,1', primary_strong: '219.5,96,39', embed: '1' },
+      {},
+    ]
+    for (const fields of cases) {
+      const set: Record<string, string> = {}
+      const attributes: Record<string, string> = {}
+      const root = { setAttribute: (k: string, v: string) => (attributes[k] = v), style: { setProperty: (k: string, v: string) => (set[k] = v) } }
+      run({ documentElement: root }, { search: `?${new URLSearchParams(fields)}` })
+      const expected = readAppearance(fields)
+      assert.deepEqual(set, expected.variables)
+      assert.deepEqual(attributes, expected.scheme ? { 'data-scheme': expected.scheme } : {})
+    }
   })
 })

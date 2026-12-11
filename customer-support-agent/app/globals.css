@@ -2,7 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
-/* The theme: edit these to match your brand. HSL components, light then dark. */
+/* The theme: edit these to match your brand. HSL components, light then dark. `--primary` is the
+   accent as text (links, citations); `--primary-strong` is the accent as a fill under
+   `--primary-foreground` (your bubble, the send button). They start out the same. A page that frames
+   the assistant may set the scheme and these three tokens (lib/appearance.ts). */
 :root {
   --background: 0 0% 100%;
   --foreground: 222 30% 12%;
@@ -11,12 +14,14 @@
   --muted-foreground: 220 10% 42%;
   --border: 220 14% 88%;
   --primary: 221 83% 45%;
+  --primary-strong: 221 83% 45%;
   --primary-foreground: 0 0% 100%;
   --danger: 0 72% 45%;
 }
 
+/* Dark follows the device unless the framing page names a scheme. Keep the two blocks the same. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-scheme='light']) {
     --background: 222 24% 8%;
     --foreground: 220 14% 92%;
     --card: 222 20% 11%;
@@ -24,9 +29,22 @@
     --muted-foreground: 220 10% 64%;
     --border: 222 14% 22%;
     --primary: 217 91% 62%;
+    --primary-strong: 217 91% 62%;
     --primary-foreground: 222 30% 10%;
     --danger: 0 80% 62%;
   }
+}
+:root[data-scheme='dark'] {
+  --background: 222 24% 8%;
+  --foreground: 220 14% 92%;
+  --card: 222 20% 11%;
+  --muted: 222 16% 16%;
+  --muted-foreground: 220 10% 64%;
+  --border: 222 14% 22%;
+  --primary: 217 91% 62%;
+  --primary-strong: 217 91% 62%;
+  --primary-foreground: 222 30% 10%;
+  --danger: 0 80% 62%;
 }
 
 body {

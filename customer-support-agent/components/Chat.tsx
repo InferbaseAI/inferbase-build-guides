@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAccountToken } from '@/lib/account-token'
+import { useParentAppearance } from '@/lib/use-parent-appearance'
 import type { ChatEvent, RoutingReceipt, UsageReceipt } from '@/lib/events'
 import { HANDOFF_MARKER } from '@/lib/prompt'
 import type { Source } from '@/lib/retrieval'
@@ -74,6 +75,7 @@ export function Chat({
   const [handoffOpen, setHandoffOpen] = useState(false)
   const bottom = useRef<HTMLDivElement>(null)
   const account = useAccountToken(parentOrigins)
+  useParentAppearance()
   const signedIn = account.enabled && account.token !== null
   // Account mode, before the portal has answered: show neither face yet (see useAccountToken).
   const waiting = account.waiting && !signedIn
@@ -257,7 +259,7 @@ export function Chat({
         {messages.map((m, i) =>
           m.role === 'user' ? (
             <div key={i} className="flex justify-end">
-              <p className="max-w-[85%] whitespace-pre-wrap rounded-lg rounded-br-sm bg-primary px-3 py-2 text-primary-foreground">{m.content}</p>
+              <p className="max-w-[85%] whitespace-pre-wrap rounded-lg rounded-br-sm bg-primary-strong px-3 py-2 text-primary-foreground">{m.content}</p>
             </div>
           ) : (
             <div key={i} className="flex gap-3">
@@ -319,7 +321,7 @@ export function Chat({
             type="submit"
             disabled={busy || waiting || !input.trim() || needsCheck}
             aria-label="Send"
-            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground transition-opacity disabled:opacity-40"
+            className="inline-flex size-8 shrink-0 items-center justify-center rounded-md bg-primary-strong text-primary-foreground transition-opacity disabled:opacity-40"
           >
             <svg viewBox="0 0 16 16" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
               <path d="M8 13V3M3.5 7.5 8 3l4.5 4.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -343,7 +345,7 @@ function Mark({ small = false }: { small?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`inline-flex shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground ${small ? 'size-7' : 'size-8'}`}
+      className={`inline-flex shrink-0 items-center justify-center rounded-md bg-primary-strong text-primary-foreground ${small ? 'size-7' : 'size-8'}`}
     >
       <RoboDog className={small ? 'size-[18px]' : 'size-5'} />
     </span>

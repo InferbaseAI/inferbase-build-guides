@@ -13,6 +13,7 @@ export default {
         'muted-foreground': 'hsl(var(--muted-foreground))',
         border: 'hsl(var(--border))',
         primary: 'hsl(var(--primary))',
+        'primary-strong': 'hsl(var(--primary-strong))',
         'primary-foreground': 'hsl(var(--primary-foreground))',
         danger: 'hsl(var(--danger))',
       },

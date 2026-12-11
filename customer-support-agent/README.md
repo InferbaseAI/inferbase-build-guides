@@ -66,6 +66,26 @@ to change it), so they are easy to find in your logs.
 Set `FRAME_ANCESTORS=https://your-site.com` on the deployment so your site may frame it. Raise the
 launcher above a cookie banner with `data-bottom="96"`.
 
+### Match the page it sits in
+
+The frame follows the visitor's device for light or dark, and uses the theme in `app/globals.css`.
+A page that frames it may set both, so the assistant matches a site with its own theme switch or
+accent color. Put them on the frame's URL (read before the first paint):
+
+```
+https://YOUR-DEPLOYMENT/?embed=1&scheme=dark&primary=262,83,70&primary_strong=262,83,48&primary_foreground=0,0,100
+```
+
+and send a change made while the frame is open as a message:
+
+```ts
+frame.contentWindow.postMessage({ type: 'inferbase:appearance', scheme: 'light', primary: '262,83,45' }, ASSISTANT_ORIGIN)
+```
+
+A color is "hue,saturation,lightness". `primary` is the accent as text, `primary_strong` the accent
+as a fill, `primary_foreground` the text on that fill. Every field is optional, and anything that is
+not a scheme or a color is ignored (`lib/appearance.ts`).
+
 ## Account mode: answers about the signed-in person's own account
 
 Inside your own portal, the assistant can also look things up for the person using it: their

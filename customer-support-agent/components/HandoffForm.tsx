@@ -79,7 +79,7 @@ export function HandoffForm({
       />
       {error && <p className="text-danger">{error}</p>}
       <div className="flex gap-2">
-        <button type="submit" disabled={state === 'sending' || needsCheck} className="rounded-md bg-primary px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60">
+        <button type="submit" disabled={state === 'sending' || needsCheck} className="rounded-md bg-primary-strong px-3 py-1.5 font-medium text-primary-foreground disabled:opacity-60">
           {state === 'sending' ? 'Sending...' : 'Send to support'}
         </button>
         <button type="button" onClick={onClose} className="rounded-md border border-border px-3 py-1.5">
