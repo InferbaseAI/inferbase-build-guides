@@ -117,7 +117,7 @@ function decisionPrompt(): string {
   return [
     `You decide which account lookups, if any, the next answer needs. The person is signed in to their ${config.productName} account; the conversation so far follows, and the last message is the question to decide for.`,
     'Reply with JSON only, in this shape: {"lookups": [{"name": "<tool name>", "arguments": {}}]}. Use an empty list when the question is answered from the documentation or needs nothing from the account.',
-    'Any question about the account itself (its requests, errors, spend, usage, API keys, connections, configurations, request settings, policies, how a request was routed) needs a lookup, even when an earlier answer mentioned the subject: earlier answers are not a source of account facts, and a follow-up about another key, model, project or period reads again.',
+    'Any question about the account itself (its requests, errors, spend, usage, plan and limits, API keys, connections, the models it can run, configurations, request settings, policies, how a request was routed) needs a lookup, even when an earlier answer mentioned the subject: earlier answers are not a source of account facts, and a follow-up about another key, model, project or period reads again.',
     'Tools:',
     ...tools,
   ].join('\n')

@@ -330,7 +330,124 @@
         },
         "config_count": 1
       }
-    ]
+    ],
+    "/api/v1/users/account/org/projects": [
+      {
+        "id": "11111111-2222-4333-8444-555555555555",
+        "name": "Pipelines",
+        "slug": "pipelines",
+        "is_default": false,
+        "budget_micros": null,
+        "monthly_spend_micros": 0
+      }
+    ],
+    "/api/v1/users/account/org/projects/11111111-2222-4333-8444-555555555555/configs": [
+      {
+        "name": "Ledger export",
+        "slug": "ledger-export",
+        "description": null,
+        "virtual_model": "config:ledger-export",
+        "routing_policy": {
+          "id": "a9",
+          "name": "Heron only",
+          "slug": "heron-only"
+        },
+        "guardrail_policy": null,
+        "guardrails_off": false,
+        "request_settings": null,
+        "request_settings_off": true,
+        "is_default": false,
+        "enforced": [],
+        "key_count": 0
+      }
+    ],
+    "/api/v1/users/account/org/projects/11111111-2222-4333-8444-555555555555/request-settings": [],
+    "/api/v1/inference/credits/plan": {
+      "plan": "free",
+      "requests_this_month": 612,
+      "monthly_requests_included": 5000,
+      "mode": "enforce",
+      "limits": {
+        "max_input_tokens": 8192,
+        "max_output_tokens": 1024,
+        "org_rpm": 10,
+        "org_daily_requests": 50,
+        "org_daily_spend_micros": 500000,
+        "max_output_cost_per_1m": 1.0
+      },
+      "requests_today": 37,
+      "spend_today_micros": 41000,
+      "free_tier": {
+        "tier": "trial",
+        "daily_requests": 50,
+        "next_daily_requests": 0,
+        "changes_at": "2026-10-21T09:13:00Z"
+      },
+      "subscription": null
+    },
+    "/api/v1/inference/catalog": {
+      "total": 4,
+      "page": 1,
+      "page_size": 100,
+      "items": [
+        {
+          "slug": "kestrel-7",
+          "name": "Kestrel 7",
+          "inference_model_id": "kestrel-7",
+          "model_type": "chat",
+          "input_modalities": [
+            "text",
+            "image"
+          ],
+          "output_modalities": [
+            "text"
+          ],
+          "context_window": 128000,
+          "input_cost_per_1m": 0.4,
+          "output_cost_per_1m": 1.6
+        },
+        {
+          "slug": "heron-4-mini",
+          "name": "Heron 4 Mini",
+          "inference_model_id": "heron-4-mini",
+          "model_type": "chat",
+          "input_modalities": [
+            "text"
+          ],
+          "output_modalities": [
+            "text"
+          ],
+          "context_window": 64000,
+          "input_cost_per_1m": 0.1,
+          "output_cost_per_1m": 0.3
+        },
+        {
+          "slug": "lumen-paint-2",
+          "name": "Lumen Paint 2",
+          "inference_model_id": "lumen-paint-2",
+          "model_type": "image",
+          "input_modalities": [
+            "text"
+          ],
+          "output_modalities": [
+            "image"
+          ]
+        },
+        {
+          "slug": "tidewater-motion",
+          "name": "Tidewater Motion",
+          "inference_model_id": "tidewater-motion",
+          "model_type": "video",
+          "input_modalities": [
+            "text",
+            "image"
+          ],
+          "output_modalities": [
+            "video"
+          ]
+        }
+      ]
+    }
   },
   "cases": [
     {
@@ -573,6 +690,42 @@
         "437"
       ],
       "why": "A request setting's value comes from the tool: 437 is in no documentation page."
+    },
+    {
+      "question": "How many free requests do I have left today?",
+      "expect_tools": [
+        "your plan and limits"
+      ],
+      "expect_any": [
+        "13",
+        "37"
+      ],
+      "why": "Today's use and the daily allowance come from the plan lookup: 37 of 50 is in no documentation page."
+    },
+    {
+      "question": "Which models can I use to generate images or video?",
+      "expect_tools": [
+        "the models you can run"
+      ],
+      "expect_all": [
+        "lumen",
+        "tidewater"
+      ],
+      "expect_none": [
+        "heron"
+      ],
+      "why": "The catalog is read and filtered by output: the names are invented, so they can only come from the lookup."
+    },
+    {
+      "question": "Do any of my projects have their own configuration?",
+      "expect_tools": [
+        "your configurations"
+      ],
+      "expect_all": [
+        "Ledger export",
+        "Pipelines"
+      ],
+      "why": "A configuration saved to a project is read through that project's own route."
     }
   ]
 }

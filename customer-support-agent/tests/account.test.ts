@@ -26,22 +26,28 @@ describe('accountClient: the read-only token, and nothing else, reaches the API'
 })
 
 describe('configurations', () => {
+  const PROJECT = '11111111-2222-4333-8444-555555555555'
   const account: Record<string, unknown> = {
     '/api/v1/users/account/org/configs': [
       { id: 'c1', name: 'Production', slug: 'production', virtual_model: 'config:production', routing_policy: { id: 'p', name: 'Pool', slug: 'pool' }, guardrail_policy: null, guardrails_off: true, request_settings: null, request_settings_off: false, is_default: false, enforced: [], key_count: 2 },
     ],
     '/api/v1/users/account/org/configs-fallback': { config: null, components: [{ component: 'routing', source: 'platform', state: 'inherit', ref: null, from_config: null }] },
     '/api/v1/users/account/org/request-settings': [{ id: 'r', name: 'Short', slug: 'short', spec: { max_tokens: { mode: 'locked', value: 400 } }, config_count: 1 }],
+    '/api/v1/users/account/org/projects': [{ id: PROJECT, name: 'Pipelines' }],
+    [`/api/v1/users/account/org/projects/${PROJECT}/configs`]: [{ id: 'c2', name: 'Export', slug: 'export', virtual_model: 'config:export', routing_policy: null, guardrail_policy: null, guardrails_off: false, request_settings: null, request_settings_off: true }],
+    [`/api/v1/users/account/org/projects/${PROJECT}/request-settings`]: [],
   }
   const client: AccountClient = { get: async (path) => account[path] }
 
   it('names each component as assigned, off or inherited, and never an id', async () => {
     const result = JSON.parse(await runTool(client, 'configurations', ''))
     assert.deepEqual(result.configurations, [
-      { name: 'Production', slug: 'production', virtual_model: 'config:production', is_default: false, enforced: [], key_count: 2, routing_policy: 'Pool', guardrail_policy: 'off', request_settings: 'inherited' },
+      { name: 'Production', slug: 'production', virtual_model: 'config:production', is_default: false, enforced: [], key_count: 2, saved_to: 'organization', routing_policy: 'Pool', guardrail_policy: 'off', request_settings: 'inherited' },
+      { name: 'Export', slug: 'export', virtual_model: 'config:export', saved_to: 'project Pipelines', routing_policy: 'inherited', guardrail_policy: 'inherited', request_settings: 'off' },
     ])
     assert.equal(result.key_without_a_configuration_runs_with.configuration, 'none (the Inferbase defaults)')
-    assert.deepEqual(result.request_settings, [{ name: 'Short', slug: 'short', spec: { max_tokens: { mode: 'locked', value: 400 } }, used_by_configurations: 1 }])
+    assert.deepEqual(result.request_settings, [{ name: 'Short', slug: 'short', spec: { max_tokens: { mode: 'locked', value: 400 } }, saved_to: 'organization', used_by_configurations: 1 }])
+    assert.deepEqual(result.projects_not_read, [])
   })
 
   it('a key says which configuration it runs with', async () => {
@@ -49,6 +55,44 @@ describe('configurations', () => {
     const [key] = JSON.parse(await runTool(keys, 'api_keys', ''))
     assert.equal(key.configuration, 'Production')
     assert.deepEqual(key.virtual_models, ['config:batch'])
+  })
+})
+
+describe('plan: what a free organization has left, and never the balance', () => {
+  const body = {
+    plan: 'free', requests_this_month: 612, monthly_requests_included: 5000, mode: 'enforce', requests_today: 37, spend_today_micros: 41_000,
+    limits: { max_input_tokens: 8192, max_output_tokens: 1024, org_rpm: 10, org_daily_requests: 100, org_daily_spend_micros: 500_000 },
+    free_tier: { tier: 'trial', daily_requests: 50, next_daily_requests: 0, changes_at: '2026-10-21T09:13:00Z' },
+    subscription: null, balance_micros: 9_000_000,
+  }
+  it('states the day by the tier that applies, with today\'s use', async () => {
+    const result = JSON.parse(await runTool({ get: async () => body }, 'plan', ''))
+    assert.equal(result.free_plan_limits.requests_a_day, 50)
+    assert.equal(result.free_plan_limits.requests_today, 37)
+    assert.equal(result.free_plan_limits.model_usage_today_usd, 0.041)
+    assert.deepEqual(result.free_plan_limits.requests_a_day_from, { date: '2026-10-21T09:13:00Z', requests_a_day: 0 })
+    assert.equal(JSON.stringify(result).includes('balance'), false)
+  })
+  it('says the free limits do not apply to a paid organization', async () => {
+    const result = JSON.parse(await runTool({ get: async () => ({ ...body, plan: 'pro', free_tier: null }) }, 'plan', ''))
+    assert.equal(result.free_plan_limits, 'not applied to this organization')
+  })
+})
+
+describe('models: the catalog, filtered by what a model takes in and puts out', () => {
+  const items = [
+    { slug: 'a', name: 'A', inference_model_id: 'a', model_type: 'chat', input_modalities: ['text', 'image'], output_modalities: ['text'], input_cost_per_1m: 0.4 },
+    { slug: 'b', name: 'Paint', inference_model_id: 'b', model_type: 'image', input_modalities: ['text'], output_modalities: ['image'] },
+  ]
+  const client: AccountClient = { get: async () => ({ items, total: 2 }) }
+  it('keeps only the models that output what was asked', async () => {
+    const result = JSON.parse(await runTool(client, 'models', '{"output":"image"}'))
+    assert.equal(result.matching, 1)
+    assert.deepEqual(result.models, [{ id: 'b', name: 'Paint', model_type: 'image', input_modalities: ['text'], output_modalities: ['image'] }])
+    assert.equal(result.catalog_read_in_full, true)
+  })
+  it('ignores a filter value outside the vocabulary', async () => {
+    assert.equal(JSON.parse(await runTool(client, 'models', '{"output":"smell"}')).matching, 2)
   })
 })
 

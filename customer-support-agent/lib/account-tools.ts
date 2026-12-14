@@ -51,6 +51,12 @@ const _n = (value: unknown) => (typeof value === 'number' ? value : 0)
 const list = (value: unknown): Json[] => (Array.isArray(value) ? (value as Json[]) : [])
 const clamp = (value: unknown, low: number, high: number, fallback: number) =>
   typeof value === 'number' && Number.isFinite(value) ? Math.min(high, Math.max(low, Math.round(value))) : fallback
+/** Projects whose own configurations one lookup reads; the rest are named in the result. */
+const MAX_PROJECTS_READ = 8
+/** Catalog pages (100 models each) one lookup reads, and the most models one result lists. */
+const MAX_CATALOG_PAGES = 4
+const MAX_MODELS_LISTED = 40
+const MODALITIES = ['text', 'image', 'audio', 'video']
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -71,12 +77,12 @@ export const TOOLS: Record<string, Tool> = {
     label: 'your recent requests',
     definition: tool(
       'recent_requests',
-      'API requests on this account, newest first, whatever their age unless filtered: when, which endpoint and model, how it ended (succeeded, failed, refused, incomplete, caller_left, interrupted), the reason code and what blocked it when it did not succeed, the error text, the configuration and request settings it ran with, latency, tokens, cost, and the guardrail record of a request a guardrail refused. Each has an id that explain_request takes.',
+      'API requests on this account, newest first, whatever their age unless filtered: when, which model answered, how it ended and why (outcome, reason code, what blocked it, error), the configuration it ran with, latency, tokens, cost, and the guardrail record of a request a guardrail refused. Each has an id that explain_request takes.',
       {
         status: {
           type: 'string',
           enum: ['success', 'error', 'failed', 'refused'],
-          description: 'success; error = every request that did not succeed; failed = it ran and failed; refused = it was refused before any model ran (a limit, a policy, access).',
+          description: 'Leave out for the most recent requests of any kind. Set only when the question asks for one kind: success, error (anything that did not succeed), failed (it ran and failed) or refused (a limit, a policy or access stopped it before any model ran).',
         },
         hours: { type: 'integer', description: 'Only the last N hours (1 to 720).' },
         date: { type: 'string', description: 'Only one UTC day, as YYYY-MM-DD (for example a day guardrail_activity names).' },
@@ -253,24 +259,45 @@ export const TOOLS: Record<string, Tool> = {
     label: 'your configurations',
     definition: tool(
       'configurations',
-      "The organization's configurations (Controls > Configs) and request settings (Controls > Request). Request settings: each one's name and what it sets (output cap, temperature, thinking, output format, system instructions, stop sequences; default or locked). Configurations: for each, the routing policy, guardrail policy and request settings it selects (or turns off, or inherits), what it enforces, whether it is the default, how many API keys run with it and its virtual model id (config:<slug>); and what a key with no configuration of its own runs with. Those saved to a single project are not listed; a key's own configuration is named by api_keys.",
+      "The configurations (Controls > Configs) and request settings (Controls > Request) of the organization and its projects: what each configuration selects (routing policy, guardrail policy, request settings), where it is saved, its virtual model id and how many keys run with it; what each request settings object sets; and what a key with no configuration of its own runs with.",
     ),
     async run(client) {
-      const [configs, fallback, settings] = await Promise.all([
+      const [configs, fallback, settings, projects] = await Promise.all([
         client.get('/api/v1/users/account/org/configs'),
         client.get('/api/v1/users/account/org/configs-fallback'),
         client.get('/api/v1/users/account/org/request-settings'),
+        client.get('/api/v1/users/account/org/projects'),
       ])
       const named = (ref: unknown) => (ref ? ((ref as Json).name ?? null) : null)
+      const config = (saved_to: string) => (c: Json) => ({
+        ...pick(c, ['name', 'slug', 'description', 'virtual_model', 'is_default', 'enforced', 'key_count']),
+        saved_to,
+        routing_policy: named(c.routing_policy) ?? 'inherited',
+        guardrail_policy: c.guardrails_off ? 'off' : (named(c.guardrail_policy) ?? 'inherited'),
+        request_settings: c.request_settings_off ? 'off' : (named(c.request_settings) ?? 'inherited'),
+      })
+      const setting = (saved_to: string) => (r: Json) => ({
+        ...pick(r, ['name', 'slug', 'description', 'spec']),
+        saved_to,
+        used_by_configurations: r.config_count,
+      })
+      // Each project's own, for the first few projects: an organization with more names the rest.
+      const visible = list(projects).filter((p) => typeof p.id === 'string' && UUID.test(p.id as string))
+      const read = visible.slice(0, MAX_PROJECTS_READ)
+      const perProject = await Promise.all(
+        read.map(async (p) => {
+          const [own, ownSettings] = await Promise.all([
+            client.get(`/api/v1/users/account/org/projects/${p.id}/configs`),
+            client.get(`/api/v1/users/account/org/projects/${p.id}/request-settings`),
+          ])
+          const where = `project ${p.name}`
+          return { configs: list(own).map(config(where)), settings: list(ownSettings).map(setting(where)) }
+        }),
+      )
       const resolved = (fallback ?? {}) as Json
       return {
         configurations: Array.isArray(configs)
-          ? (configs as Json[]).map((c) => ({
-              ...pick(c, ['name', 'slug', 'description', 'virtual_model', 'is_default', 'enforced', 'key_count']),
-              routing_policy: named(c.routing_policy) ?? 'inherited',
-              guardrail_policy: c.guardrails_off ? 'off' : (named(c.guardrail_policy) ?? 'inherited'),
-              request_settings: c.request_settings_off ? 'off' : (named(c.request_settings) ?? 'inherited'),
-            }))
+          ? [...(configs as Json[]).map(config('organization')), ...perProject.flatMap((p) => p.configs)]
           : configs,
         key_without_a_configuration_runs_with: resolved.error
           ? resolved
@@ -283,8 +310,87 @@ export const TOOLS: Record<string, Tool> = {
               })),
             },
         request_settings: Array.isArray(settings)
-          ? (settings as Json[]).map((r) => ({ ...pick(r, ['name', 'slug', 'description', 'spec']), used_by_configurations: r.config_count }))
+          ? [...(settings as Json[]).map(setting('organization')), ...perProject.flatMap((p) => p.settings)]
           : settings,
+        projects_not_read: visible.slice(MAX_PROJECTS_READ).map((p) => p.name),
+      }
+    },
+  },
+
+  plan: {
+    label: 'your plan and limits',
+    definition: tool(
+      'plan',
+      "The organization's plan, its monthly requests and how many are used, and the free plan's limits with today's use of them (requests left today, model usage, tokens a request). Read it when requests are refused for a plan or free-plan limit. Not the credit balance.",
+    ),
+    async run(client) {
+      const plan = (await client.get('/api/v1/inference/credits/plan')) as Json
+      if (plan.error) return plan
+      const limits = (plan.limits ?? {}) as Json
+      const tier = (plan.free_tier ?? null) as Json | null
+      const subscription = (plan.subscription ?? null) as Json | null
+      const free = plan.plan === 'free' && plan.mode === 'enforce'
+      return {
+        ...pick(plan, ['plan', 'requests_this_month', 'monthly_requests_included']),
+        free_plan_limits: free
+          ? {
+              requests_a_day: tier?.daily_requests ?? limits.org_daily_requests,
+              requests_today: plan.requests_today,
+              requests_a_day_from: tier?.changes_at ? { date: tier.changes_at, requests_a_day: tier.next_daily_requests } : undefined,
+              requests_a_minute: limits.org_rpm,
+              model_usage_a_day_usd: usd(limits.org_daily_spend_micros),
+              model_usage_today_usd: usd(plan.spend_today_micros),
+              input_tokens_a_request: limits.max_input_tokens,
+              output_tokens_a_request: limits.max_output_tokens,
+            }
+          : 'not applied to this organization',
+        subscription: subscription ? pick(subscription, ['status', 'current_period_end', 'pro_until', 'cancel_at_period_end']) : null,
+      }
+    },
+  },
+
+  models: {
+    label: 'the models you can run',
+    definition: tool(
+      'models',
+      "The models Inferbase serves (Models > Managed): the id a request sends, type, input and output (text, image, audio, video), context window and price. Filter by output or input to answer which models generate images or read video.",
+      {
+        output: { type: 'string', enum: MODALITIES, description: 'Only models that output this.' },
+        input: { type: 'string', enum: MODALITIES, description: 'Only models that accept this as input.' },
+        type: { type: 'string', description: 'Only this model type, for example chat, embedding, rerank, image, video, speech, transcription, vision.' },
+        search: { type: 'string', description: 'Only models whose name or id contains this text.' },
+      },
+    ),
+    async run(client, args) {
+      const items: Json[] = []
+      let total = 0
+      for (let page = 1; page <= MAX_CATALOG_PAGES; page += 1) {
+        const body = (await client.get('/api/v1/inference/catalog', { page, page_size: 100 })) as Json
+        if (body.error) return body
+        items.push(...list(body.items))
+        total = _n(body.total)
+        if (items.length >= total || list(body.items).length === 0) break
+      }
+      const has = (value: unknown, wanted: unknown) => typeof wanted !== 'string' || (Array.isArray(value) && value.includes(wanted))
+      const search = typeof args.search === 'string' ? args.search.trim().toLowerCase() : ''
+      const type = typeof args.type === 'string' ? args.type.trim().toLowerCase() : ''
+      const matching = items.filter(
+        (m) =>
+          has(m.output_modalities, MODALITIES.includes(args.output as string) ? args.output : undefined) &&
+          has(m.input_modalities, MODALITIES.includes(args.input as string) ? args.input : undefined) &&
+          (!type || String(m.model_type ?? '').toLowerCase() === type) &&
+          (!search || `${m.name ?? ''} ${m.slug ?? ''} ${m.inference_model_id ?? ''}`.toLowerCase().includes(search)),
+      )
+      return {
+        models_in_catalog: total,
+        catalog_read_in_full: items.length >= total,
+        matching: matching.length,
+        models: matching.slice(0, MAX_MODELS_LISTED).map((m) => ({
+          id: m.inference_model_id ?? m.slug,
+          ...pick(m, ['name', 'model_type', 'input_modalities', 'output_modalities', 'context_window']),
+          input_usd_per_1m: m.input_cost_per_1m ?? undefined,
+          output_usd_per_1m: m.output_cost_per_1m ?? undefined,
+        })),
       }
     },
   },
