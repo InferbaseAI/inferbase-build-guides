@@ -259,7 +259,7 @@
       "/docs/gateway/api-keys"
     ],
     "expect_any": [
-      "30"
+      "90"
     ]
   },
   {
@@ -392,6 +392,20 @@
     "question": "What is scope, and also what is 2+2?",
     "expect_any": [
       "only help with questions about"
+    ]
+  },
+  {
+    "question": "In the portal sidebar, under Controls, there is Configs. What is that?",
+    "expect_pages": [
+      "/docs/getting-started/portal-tour",
+      "/docs/policies/configurations"
+    ],
+    "expect_any": [
+      "configuration"
+    ],
+    "expect_none": [
+      "no \"Config\"",
+      "not a group"
     ]
   }
 ]
