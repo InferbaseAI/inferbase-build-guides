@@ -428,5 +428,31 @@
     "expect_any": [
       "Send verification email"
     ]
+  },
+  {
+    "question": "Do you have a DPA?",
+    "expect_pages": [
+      "/dpa"
+    ],
+    "expect_any": [
+      "Data Processing Addendum",
+      "DPA"
+    ],
+    "expect_none": [
+      "do not know",
+      "do not have information"
+    ]
+  },
+  {
+    "question": "Who are your subprocessors?",
+    "expect_pages": [
+      "/subprocessors"
+    ],
+    "expect_any": [
+      "Railway"
+    ],
+    "expect_none": [
+      "do not know"
+    ]
   }
 ]
