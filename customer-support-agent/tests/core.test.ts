@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import { citedNumbers, normalizeCitations } from '../lib/citations'
 import { isGuardrailRefusal, readChunk } from '../lib/events'
 import { checkLimits, MemoryLimiter } from '../lib/rate-limit'
-import { queryText } from '../lib/retrieval'
+import { identifiers, queryText, withIdentifierHits, type IndexedPassage } from '../lib/retrieval'
 import { appearanceScript, hslComponents, readAppearance } from '../lib/appearance'
 import { validateTurns } from '../lib/validate'
 import { normalize, topK } from '../lib/vector'
@@ -131,5 +131,26 @@ describe('appearance: what a framing page may set', () => {
       assert.deepEqual(set, expected.variables)
       assert.deepEqual(attributes, expected.scheme ? { 'data-scheme': expected.scheme } : {})
     }
+  })
+})
+
+describe('identifiers: a question that quotes a code is answered by the passage that spells it', () => {
+  const passage = (text: string): IndexedPassage => ({ id: text, title: 'T', url: 'https://example.com/docs', heading: 'T', text, embedding: [] })
+  const passages = [passage('How routing works.'), passage('max_tokens is a field.'), passage('| `provider_key_unusable` | the key was rejected |'), passage('max_tokens again.')]
+  const nearest = [{ index: 0, score: 0.9 }, { index: 1, score: 0.8 }]
+
+  it('finds codes, fields and headers, and nothing in plain words', () => {
+    assert.deepEqual(identifiers('I got provider_key_unusable and X-Inferbase-Model, with max_tokens set'), ['provider_key_unusable', 'x-inferbase-model', 'max_tokens'])
+    assert.deepEqual(identifiers('What is a routing policy? Is it well-known?'), [])
+  })
+
+  it('puts the passage that spells the rarest identifier first and keeps the count', () => {
+    const hits = withIdentifierHits('error provider_key_unusable with max_tokens', passages, nearest)
+    assert.deepEqual(hits.map((h) => h.index), [2, 1])
+  })
+
+  it('changes nothing for a question with no identifier, or one no passage spells', () => {
+    assert.deepEqual(withIdentifierHits('How does routing work?', passages, nearest), nearest)
+    assert.deepEqual(withIdentifierHits('What is no_such_code?', passages, nearest), nearest)
   })
 })

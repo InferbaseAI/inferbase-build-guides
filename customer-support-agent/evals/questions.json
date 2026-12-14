@@ -407,5 +407,26 @@
       "no \"Config\"",
       "not a group"
     ]
+  },
+  {
+    "question": "I got error provider_key_unusable. What is it?",
+    "expect_pages": [
+      "/docs/api/errors"
+    ],
+    "expect_any": [
+      "rejected",
+      "missing",
+      "does not include"
+    ]
+  },
+  {
+    "question": "I cannot create an API key, it says verify email. What do I do?",
+    "expect_pages": [
+      "/docs/gateway/api-keys",
+      "/docs/getting-started/quickstart"
+    ],
+    "expect_any": [
+      "Send verification email"
+    ]
   }
 ]

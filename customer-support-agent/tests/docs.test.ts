@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { chunkPage, parseLlmsFull, passagesHash } from '../lib/docs'
+import { chunkPage, parseLlmsFull, passagesHash, splitTable } from '../lib/docs'
 
 const SAMPLE = `# Site, Full Content
 > preamble
@@ -74,5 +74,33 @@ describe('passagesHash', () => {
     const passages = chunkPage(page)
     const indexed = passages.map((passage) => ({ ...passage, embedding: [0.1, 0.2] }))
     assert.equal(passagesHash(indexed), passagesHash(passages))
+  })
+})
+
+describe('splitTable', () => {
+  const header = '| Code | Meaning |\n|---|---|'
+  const rows = Array.from({ length: 40 }, (_, i) => `| code_${i} | What code ${i} means, in a sentence long enough to count. |`)
+  const table = [header, ...rows].join('\n')
+
+  it('cuts a long table into tables that each repeat the header and lose no row', () => {
+    const pieces = splitTable(table, 600)
+    assert.ok(pieces.length > 1)
+    for (const piece of pieces) {
+      assert.ok(piece.startsWith(header))
+      assert.ok(piece.length <= 600)
+    }
+    assert.deepEqual(pieces.flatMap((piece) => piece.split('\n').slice(2)), rows)
+  })
+
+  it('leaves a short table and ordinary prose alone', () => {
+    assert.deepEqual(splitTable(table, 100_000), [table])
+    const prose = 'x'.repeat(5000)
+    assert.deepEqual(splitTable(prose, 600), [prose])
+  })
+
+  it('gives each piece of a long table its own passage', () => {
+    const passages = chunkPage({ title: 'Errors', url: 'https://example.com/docs/errors', text: `### Reason codes\n\n${table}` }, 600)
+    assert.ok(passages.length > 1)
+    assert.ok(passages.every((p) => p.text.startsWith(header) && p.heading === 'Errors > Reason codes'))
   })
 })

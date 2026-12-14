@@ -80,13 +80,40 @@ export function chunkPage(page: DocPage, maxChars = 1600): Passage[] {
       })
       current = ''
     }
-    for (const paragraph of section.body.split(/\n{2,}/)) {
+    for (const paragraph of section.body.split(/\n{2,}/).flatMap((p) => splitTable(p, maxChars))) {
       if (current && current.length + paragraph.length + 2 > maxChars) flush()
       current += (current ? '\n\n' : '') + paragraph
     }
     flush()
   }
   return passages
+}
+
+/**
+ * A Markdown table longer than `maxChars`, as several tables that each repeat its header. A table is
+ * one paragraph, so a long one (a page of error codes, say) was one passage of many thousand
+ * characters: sixty rows embedded together are close to no single question about one of them.
+ * Anything that is not such a table comes back as it is.
+ */
+export function splitTable(paragraph: string, maxChars: number): string[] {
+  const lines = paragraph.split('\n')
+  const isTable = lines.length > 3 && lines.every((line) => line.trimStart().startsWith('|')) && /^\s*\|[\s:|-]+\|\s*$/.test(lines[1])
+  if (!isTable || paragraph.length <= maxChars) return [paragraph]
+  const header = lines.slice(0, 2).join('\n')
+  const pieces: string[] = []
+  let rows: string[] = []
+  let size = header.length
+  for (const row of lines.slice(2)) {
+    if (rows.length && size + row.length + 1 > maxChars) {
+      pieces.push([header, ...rows].join('\n'))
+      rows = []
+      size = header.length
+    }
+    rows.push(row)
+    size += row.length + 1
+  }
+  if (rows.length) pieces.push([header, ...rows].join('\n'))
+  return pieces
 }
 
 /** What is embedded for a passage: its heading carries the context its text may lack. */

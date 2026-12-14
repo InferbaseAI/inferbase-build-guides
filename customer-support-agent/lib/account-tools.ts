@@ -71,9 +71,13 @@ export const TOOLS: Record<string, Tool> = {
     label: 'your recent requests',
     definition: tool(
       'recent_requests',
-      'API requests on this account, newest first, whatever their age unless filtered: when, which model answered, status and error, latency, tokens, cost, and the guardrail record of a request a guardrail refused. Each has an id that explain_request takes.',
+      'API requests on this account, newest first, whatever their age unless filtered: when, which endpoint and model, how it ended (succeeded, failed, refused, incomplete, caller_left, interrupted), the reason code and what blocked it when it did not succeed, the error text, the configuration and request settings it ran with, latency, tokens, cost, and the guardrail record of a request a guardrail refused. Each has an id that explain_request takes.',
       {
-        status: { type: 'string', enum: ['success', 'error'], description: 'Only successful or only failed requests.' },
+        status: {
+          type: 'string',
+          enum: ['success', 'error', 'failed', 'refused'],
+          description: 'success; error = every request that did not succeed; failed = it ran and failed; refused = it was refused before any model ran (a limit, a policy, access).',
+        },
         hours: { type: 'integer', description: 'Only the last N hours (1 to 720).' },
         date: { type: 'string', description: 'Only one UTC day, as YYYY-MM-DD (for example a day guardrail_activity names).' },
         limit: { type: 'integer', description: 'How many, newest first (1 to 20, default 10).' },
@@ -84,7 +88,7 @@ export const TOOLS: Record<string, Tool> = {
       const day = typeof args.date === 'string' && DAY.test(args.date) ? args.date : undefined
       const page = (await client.get('/api/v1/inference/usage', {
         limit: clamp(args.limit, 1, 20, 10),
-        status: args.status === 'success' || args.status === 'error' ? args.status : undefined,
+        status: typeof args.status === 'string' && ['success', 'error', 'failed', 'refused'].includes(args.status) ? args.status : undefined,
         start: day ? `${day}T00:00:00Z` : hours ? new Date(Date.now() - hours * 3600_000).toISOString() : undefined,
         end: day ? new Date(Date.parse(`${day}T00:00:00Z`) + 86400_000).toISOString() : undefined,
       })) as Json
@@ -92,7 +96,7 @@ export const TOOLS: Record<string, Tool> = {
       return {
         total_matching: page.total,
         requests: list(page.items).map((r) => ({
-          ...pick(r, ['id', 'created_at', 'status', 'serving_mode', 'was_auto_routed', 'latency_ms', 'ttft_ms', 'total_tokens']),
+          ...pick(r, ['id', 'created_at', 'status', 'outcome', 'failure_kind', 'failure_code', 'blocked_by', 'endpoint', 'configuration', 'request_settings', 'serving_mode', 'was_auto_routed', 'thinking', 'truncated', 'truncated_hint', 'latency_ms', 'ttft_ms', 'total_tokens']),
           model: r.model_display ?? r.model,
           cost_usd: usd(r.cost_micros),
           error: typeof r.error_message === 'string' ? r.error_message.slice(0, 300) : undefined,
@@ -123,7 +127,7 @@ export const TOOLS: Record<string, Tool> = {
       const named = (routeId: unknown) => (typeof routeId === 'string' ? (displays[routeId] ?? 'a since-removed model') : null)
       const chain = list(view.chain_attempted) as unknown[]
       return {
-        ...pick(view, ['created_at', 'routing_mode', 'preset', 'classifier_task_family', 'classifier_complexity', 'latency_ms', 'ttft_ms', 'cost_usd']),
+        ...pick(view, ['created_at', 'routing_mode', 'preset', 'classifier_task_family', 'classifier_complexity', 'latency_ms', 'ttft_ms', 'cost_usd', 'outcome_text']),
         models_that_qualified: view.eligibility_pool_size,
         picked: named(view.primary_route_id) ?? named(chain[0]),
         margin_over_runner_up: view.decisiveness,
@@ -299,7 +303,7 @@ export const TOOLS: Record<string, Tool> = {
       return {
         routing: effective,
         guardrails: Array.isArray(guardrails)
-          ? (guardrails as Json[]).map((g) => pick(g, ['name', 'slug', 'description', 'is_default', 'enforced', 'spec']))
+          ? (guardrails as Json[]).map((g) => ({ ...pick(g, ['name', 'slug', 'description', 'spec']), used_by_configurations: g.config_count }))
           : guardrails,
       }
     },

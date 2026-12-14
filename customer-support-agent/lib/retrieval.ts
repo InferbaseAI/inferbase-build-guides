@@ -87,15 +87,49 @@ export function queryText(model: string, question: string, productName: string):
   return named
 }
 
+/**
+ * The identifiers a question quotes: an error code, a field, a header (`provider_key_unusable`,
+ * `max_tokens`, `X-Inferbase-Model`). An embedding places a code near every other code, so the
+ * passage that defines the one asked about is found by its spelling instead.
+ */
+export function identifiers(question: string): string[] {
+  const found = question.match(/\b[A-Za-z][A-Za-z0-9]*(?:[_-][A-Za-z0-9]+)*_[A-Za-z0-9]+(?:[_-][A-Za-z0-9]+)*\b|\bX-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+\b/g) ?? []
+  return [...new Set(found.map((term) => term.toLowerCase()))]
+}
+
+/** How many passages an identifier may bring in ahead of the nearest ones. */
+const IDENTIFIER_PASSAGES = 2
+
+/**
+ * `hits` with the passages that spell one of the question's identifiers placed first (the rarest
+ * identifier first: a code in one passage says more than a field in forty), and the same length.
+ */
+export function withIdentifierHits(question: string, passages: IndexedPassage[], hits: { index: number; score: number }[]): { index: number; score: number }[] {
+  const terms = identifiers(question)
+  if (terms.length === 0) return hits
+  const lowered = passages.map((p) => p.text.toLowerCase())
+  const exact = terms
+    .map((term) => lowered.flatMap((text, index) => (text.includes(term) ? [index] : [])))
+    .filter((matches) => matches.length > 0)
+    .sort((a, b) => a.length - b.length)
+    .flat()
+  const first = [...new Set(exact)].slice(0, IDENTIFIER_PASSAGES).map((index) => hits.find((h) => h.index === index) ?? { index, score: 1 })
+  return [...first, ...hits.filter((h) => !first.some((f) => f.index === h.index))].slice(0, hits.length)
+}
+
 /** The passages most relevant to `question`, numbered for citation as [1], [2], ... */
 export async function retrieve(question: string, k: number): Promise<{ passages: IndexedPassage[]; sources: Source[] }> {
   const index = loadIndex()
   const response = await inferbase().embeddings.create({ model: index.model, input: queryText(index.model, question, config.productName) })
   const query = normalize(response.data[0].embedding)
-  const hits = topK(
-    query,
-    index.passages.map((p) => p.embedding),
-    k,
+  const hits = withIdentifierHits(
+    question,
+    index.passages,
+    topK(
+      query,
+      index.passages.map((p) => p.embedding),
+      k,
+    ),
   )
   const passages = hits.map((hit) => index.passages[hit.index])
   // One source per page, in first-hit order, so a page cited twice is listed once.
