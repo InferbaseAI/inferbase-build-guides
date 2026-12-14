@@ -199,7 +199,7 @@ export const TOOLS: Record<string, Tool> = {
     label: 'your API keys',
     definition: tool(
       'api_keys',
-      'The API keys on this account (names and prefixes only, never a secret): active or not, routing policy, project, spend caps and what each has spent today and this month, rate limit, last use, expiry.',
+      'The API keys on this account (names and prefixes only, never a secret): active or not, the configuration each runs with (none = the default one, see configurations), the virtual models it may also call, project, spend caps and what each has spent today and this month, rate limit, last use, expiry.',
     ),
     async run(client) {
       const keys = await client.get('/api/v1/inference/keys')
@@ -209,7 +209,6 @@ export const TOOLS: Record<string, Tool> = {
           'name',
           'key_prefix',
           'is_active',
-          'policy_name',
           'project_name',
           'optimize_mode',
           'spend_cap_daily_usd',
@@ -219,6 +218,8 @@ export const TOOLS: Record<string, Tool> = {
           'expires_at',
           'rotation_recommended',
         ]),
+        configuration: k.config_name ?? null,
+        virtual_models: list(k.virtual_models).map((v) => v.model),
         spent_today_usd: usd(k.current_day_spend_micros),
         spent_this_month_usd: usd(k.current_month_spend_micros),
       }))
@@ -240,6 +241,46 @@ export const TOOLS: Record<string, Tool> = {
           ...pick(p, ['provider', 'kind', 'connected', 'status', 'status_detail', 'model_count', 'routed_count', 'requests_7d', 'last_used_at']),
           models: list(p.model_names).slice(0, 20),
         })),
+      }
+    },
+  },
+
+  configurations: {
+    label: 'your configurations',
+    definition: tool(
+      'configurations',
+      "The organization's configurations (Controls > Configs) and request settings (Controls > Request). Request settings: each one's name and what it sets (output cap, temperature, thinking, output format, system instructions, stop sequences; default or locked). Configurations: for each, the routing policy, guardrail policy and request settings it selects (or turns off, or inherits), what it enforces, whether it is the default, how many API keys run with it and its virtual model id (config:<slug>); and what a key with no configuration of its own runs with. Those saved to a single project are not listed; a key's own configuration is named by api_keys.",
+    ),
+    async run(client) {
+      const [configs, fallback, settings] = await Promise.all([
+        client.get('/api/v1/users/account/org/configs'),
+        client.get('/api/v1/users/account/org/configs-fallback'),
+        client.get('/api/v1/users/account/org/request-settings'),
+      ])
+      const named = (ref: unknown) => (ref ? ((ref as Json).name ?? null) : null)
+      const resolved = (fallback ?? {}) as Json
+      return {
+        configurations: Array.isArray(configs)
+          ? (configs as Json[]).map((c) => ({
+              ...pick(c, ['name', 'slug', 'description', 'virtual_model', 'is_default', 'enforced', 'key_count']),
+              routing_policy: named(c.routing_policy) ?? 'inherited',
+              guardrail_policy: c.guardrails_off ? 'off' : (named(c.guardrail_policy) ?? 'inherited'),
+              request_settings: c.request_settings_off ? 'off' : (named(c.request_settings) ?? 'inherited'),
+            }))
+          : configs,
+        key_without_a_configuration_runs_with: resolved.error
+          ? resolved
+          : {
+              configuration: named(resolved.config) ?? 'none (the Inferbase defaults)',
+              components: list(resolved.components).map((c) => ({
+                ...pick(c, ['component', 'source', 'state']),
+                value: named(c.ref),
+                from_configuration: named(c.from_config),
+              })),
+            },
+        request_settings: Array.isArray(settings)
+          ? (settings as Json[]).map((r) => ({ ...pick(r, ['name', 'slug', 'description', 'spec']), used_by_configurations: r.config_count }))
+          : settings,
       }
     },
   },

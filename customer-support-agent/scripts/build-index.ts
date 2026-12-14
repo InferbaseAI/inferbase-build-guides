@@ -9,16 +9,13 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { chunkPage, embeddingText, parseLlmsFull } from '../lib/docs'
+import { docsPrefixes, docsSource } from '../lib/docs-source'
 import { inferbase } from '../lib/inferbase'
 import type { DocsIndex, IndexedPassage } from '../lib/retrieval'
 import { normalize } from '../lib/vector'
 
-const SOURCE = process.env.DOCS_SOURCE_URL || 'https://inferbase.ai/llms-full.txt'
-// Which pages of the file to index, by Source URL; comma-separated. Empty indexes every page.
-const PREFIXES = (process.env.DOCS_SOURCE_PREFIX ?? 'https://inferbase.ai/docs,https://inferbase.ai/compare,https://inferbase.ai/solutions')
-  .split(',')
-  .map((p) => p.trim())
-  .filter(Boolean)
+const SOURCE = docsSource()
+const PREFIXES = docsPrefixes()
 const MODEL = process.env.EMBEDDING_MODEL || 'auto'
 // Passages per embeddings call. Smaller batches give a key's input guardrail less to inspect per
 // call; a guardrail that cannot reach a verdict on a large batch refuses it.
@@ -32,7 +29,9 @@ async function main() {
   const passages = pages.flatMap((page) => chunkPage(page))
   console.log(`${pages.length} pages, ${passages.length} passages from ${SOURCE}`)
 
-  const client = inferbase()
+  // INDEX_API_KEY, when set, builds the index in place of the app's key: a key whose input guardrail
+  // blocks prompt injection refuses documentation that quotes one (a guardrails page does).
+  const client = inferbase(process.env.INDEX_API_KEY || undefined)
   const indexed: IndexedPassage[] = []
   let model = MODEL
   for (let i = 0; i < passages.length; i += BATCH) {

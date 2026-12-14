@@ -236,7 +236,7 @@ export function Chat({
                 </p>
                 <p className="text-muted-foreground">
                   {signedIn
-                    ? `Ask me about ${productName} or your own account: requests, errors, spend, keys, connections, policies. I can look things up but cannot change anything.`
+                    ? `Ask me about ${productName} or your own account: requests, errors, spend, keys, connections, configurations, policies. I can look things up but cannot change anything.`
                     : `Ask me how ${productName} works: routing, keys, policies, the API. I answer from the documentation and show the pages I used.`}
                 </p>
               </div>

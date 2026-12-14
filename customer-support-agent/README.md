@@ -42,6 +42,26 @@ npm run dev                    # http://localhost:3000
 The defaults index Inferbase's own documentation. Point `DOCS_SOURCE_URL` at your site's
 `llms-full.txt` (and `DOCS_SOURCE_PREFIX` at the paths to index, comma-separated) to make it yours.
 
+### Keep the index current
+
+The index is a snapshot: the app answers from the docs as they were when `npm run index` last ran,
+and it says so with full confidence. `data/index.json` is not in git and ships with each deploy, so
+a deploy without a rebuild ships the old docs again.
+
+```bash
+npm run index:check                                  # is data/index.json older than the docs?
+npm run index:check -- --deployed https://your-app   # is a deployment's? (reads GET /api/index)
+```
+
+The check splits the docs as the build does and compares fingerprints. It embeds nothing, needs no
+key, and exits 1 when the docs have changed. `.github/workflows/index-freshness.yml` runs it daily
+against the origin in the repository variable `DEPLOYED_URL`; when it fails, run `npm run index`,
+`npm run eval`, and deploy.
+
+If your key's guardrail blocks prompt injection on the input, it will refuse documentation that
+quotes one (a page about guardrails does). Set `INDEX_API_KEY` to a key with no input guardrail and
+a small daily cap; only `npm run index` uses it.
+
 ## Set up the API key in Inferbase
 
 The app is a customer of the API like any other, so its safety settings live on its key:
@@ -90,7 +110,7 @@ not a scheme or a color is ignored (`lib/appearance.ts`).
 
 Inside your own portal, the assistant can also look things up for the person using it: their
 recent requests and why one failed, how a request was routed, what they spent and on which models,
-what their guardrails inspected and refused, their API keys, their connections, their policies. It can read and never change anything.
+what their guardrails inspected and refused, their API keys, their connections, their configurations and request settings, their policies. It can read and never change anything.
 
 It runs on a credential made for this: a read-only token, which your portal mints from the person's
 signed-in session (`POST /api/v1/users/access-tokens/read-only`). The token lasts ten minutes, can

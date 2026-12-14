@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { config } from './config'
-import type { Passage } from './docs'
+import { passagesHash, type Passage } from './docs'
 import { inferbase } from './inferbase'
 import { normalize, topK } from './vector'
 
@@ -36,6 +36,31 @@ export function loadIndex(): DocsIndex {
   }
   cached = JSON.parse(fs.readFileSync(INDEX_PATH, 'utf8')) as DocsIndex
   return cached
+}
+
+export interface IndexInfo {
+  builtAt: string
+  model: string
+  source: string
+  passages: number
+  /** `passagesHash` of what the index holds: equal to the docs' own when the index is current. */
+  hash: string
+}
+
+let info: IndexInfo | null = null
+
+/** What the index is, without its contents: when it was built and a fingerprint of its passages. */
+export function indexInfo(index: DocsIndex = loadIndex()): IndexInfo {
+  if (info && index === cached) return info
+  const described = {
+    builtAt: index.builtAt,
+    model: index.model,
+    source: index.source,
+    passages: index.passages.length,
+    hash: passagesHash(index.passages),
+  }
+  if (index === cached) info = described
+  return described
 }
 
 /**

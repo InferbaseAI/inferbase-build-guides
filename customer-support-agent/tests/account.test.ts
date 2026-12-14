@@ -25,6 +25,33 @@ describe('accountClient: the read-only token, and nothing else, reaches the API'
   })
 })
 
+describe('configurations', () => {
+  const account: Record<string, unknown> = {
+    '/api/v1/users/account/org/configs': [
+      { id: 'c1', name: 'Production', slug: 'production', virtual_model: 'config:production', routing_policy: { id: 'p', name: 'Pool', slug: 'pool' }, guardrail_policy: null, guardrails_off: true, request_settings: null, request_settings_off: false, is_default: false, enforced: [], key_count: 2 },
+    ],
+    '/api/v1/users/account/org/configs-fallback': { config: null, components: [{ component: 'routing', source: 'platform', state: 'inherit', ref: null, from_config: null }] },
+    '/api/v1/users/account/org/request-settings': [{ id: 'r', name: 'Short', slug: 'short', spec: { max_tokens: { mode: 'locked', value: 400 } }, config_count: 1 }],
+  }
+  const client: AccountClient = { get: async (path) => account[path] }
+
+  it('names each component as assigned, off or inherited, and never an id', async () => {
+    const result = JSON.parse(await runTool(client, 'configurations', ''))
+    assert.deepEqual(result.configurations, [
+      { name: 'Production', slug: 'production', virtual_model: 'config:production', is_default: false, enforced: [], key_count: 2, routing_policy: 'Pool', guardrail_policy: 'off', request_settings: 'inherited' },
+    ])
+    assert.equal(result.key_without_a_configuration_runs_with.configuration, 'none (the Inferbase defaults)')
+    assert.deepEqual(result.request_settings, [{ name: 'Short', slug: 'short', spec: { max_tokens: { mode: 'locked', value: 400 } }, used_by_configurations: 1 }])
+  })
+
+  it('a key says which configuration it runs with', async () => {
+    const keys: AccountClient = { get: async () => [{ name: 'web', key_prefix: 'inf_w', is_active: true, config_name: 'Production', virtual_models: [{ id: 'c2', name: 'Batch', slug: 'batch', model: 'config:batch' }] }] }
+    const [key] = JSON.parse(await runTool(keys, 'api_keys', ''))
+    assert.equal(key.configuration, 'Production')
+    assert.deepEqual(key.virtual_models, ['config:batch'])
+  })
+})
+
 describe('runTool', () => {
   const client = (body: unknown): AccountClient => ({ get: async () => body })
   it('answers an unknown tool or bad arguments with an error the model can read', async () => {
@@ -85,7 +112,7 @@ describe('runTool', () => {
   it('never returns a key secret field, only names and prefixes', async () => {
     const keys = [{ name: 'prod', key_prefix: 'inf_ab', key: 'inf_secret', current_day_spend_micros: 2_000_000 }]
     const [key] = JSON.parse(await runTool(client(keys), 'api_keys', ''))
-    assert.deepEqual(key, { name: 'prod', key_prefix: 'inf_ab', spent_today_usd: 2, spent_this_month_usd: null })
+    assert.deepEqual(key, { name: 'prod', key_prefix: 'inf_ab', configuration: null, virtual_models: [], spent_today_usd: 2, spent_this_month_usd: null })
   })
   it('reads one UTC day when asked for a date, and keeps a refused request\'s guardrail record', async () => {
     let seen: Record<string, unknown> = {}

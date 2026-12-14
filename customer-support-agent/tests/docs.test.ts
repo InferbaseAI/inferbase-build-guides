@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { chunkPage, parseLlmsFull } from '../lib/docs'
+import { chunkPage, parseLlmsFull, passagesHash } from '../lib/docs'
 
 const SAMPLE = `# Site, Full Content
 > preamble
@@ -58,5 +58,21 @@ describe('chunkPage', () => {
   it('leaves out navigation sections such as Related', () => {
     const page = { title: 'T', url: 'u', text: 'Body.\n\n### Related\n\n- [A](/a)\n- [B](/b)' }
     assert.deepEqual(chunkPage(page).map((p) => p.heading), ['T'])
+  })
+})
+
+describe('passagesHash', () => {
+  const page = { title: 'Quickstart', url: 'https://example.com/docs/quickstart', text: 'Install the SDK.\n\n### Send a request\nPoint the client at the base URL.' }
+
+  it('is the same for the same docs and changes when a passage does', () => {
+    const before = passagesHash(chunkPage(page))
+    assert.equal(before, passagesHash(chunkPage({ ...page })))
+    assert.notEqual(before, passagesHash(chunkPage({ ...page, text: page.text.replace('base URL', 'gateway URL') })))
+  })
+
+  it('reads an index the way it reads the docs: the embedding beside a passage changes nothing', () => {
+    const passages = chunkPage(page)
+    const indexed = passages.map((passage) => ({ ...passage, embedding: [0.1, 0.2] }))
+    assert.equal(passagesHash(indexed), passagesHash(passages))
   })
 })

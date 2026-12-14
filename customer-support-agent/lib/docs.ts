@@ -5,6 +5,7 @@
  * with a `## Title` line, then a `Source: <url>` line, then its text. Headings inside a page are
  * `###` or deeper. Anything before the first page is the file's preamble and is skipped.
  */
+import { createHash } from 'node:crypto'
 
 export interface DocPage {
   title: string
@@ -91,4 +92,15 @@ export function chunkPage(page: DocPage, maxChars = 1600): Passage[] {
 /** What is embedded for a passage: its heading carries the context its text may lack. */
 export function embeddingText(passage: Passage): string {
   return `${passage.heading}\n\n${passage.text}`
+}
+
+/**
+ * One fingerprint for a set of passages: what was embedded for each, in order. An index and the
+ * docs it was built from have the same one; any edit to a page in scope changes it. This is how
+ * `npm run index:check` tells that an index is older than the docs without embedding anything.
+ */
+export function passagesHash(passages: Passage[]): string {
+  const hash = createHash('sha256')
+  for (const passage of passages) hash.update(embeddingText(passage)).update('\u0000')
+  return hash.digest('hex')
 }

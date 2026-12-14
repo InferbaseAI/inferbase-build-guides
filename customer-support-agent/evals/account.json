@@ -91,25 +91,25 @@
         "name": "batch-worker",
         "key_prefix": "inf_b7q",
         "is_active": true,
-        "policy_name": "Nightly batch",
         "project_name": "Pipelines",
         "spend_cap_daily_usd": 20,
         "current_day_spend_micros": 18950000,
         "current_month_spend_micros": 214000000,
         "rate_limit_rpm": 120,
-        "last_used_at": "2026-10-14T09:12:04Z"
+        "last_used_at": "2026-10-14T09:12:04Z",
+        "config_name": "Nightly batch"
       },
       {
         "name": "web-app",
         "key_prefix": "inf_w2k",
         "is_active": true,
-        "policy_name": "Production chat",
         "project_name": "Website",
         "spend_cap_monthly_usd": 300,
         "current_day_spend_micros": 1200000,
         "current_month_spend_micros": 41000000,
         "rate_limit_rpm": 60,
-        "last_used_at": "2026-10-14T09:10:41Z"
+        "last_used_at": "2026-10-14T09:10:41Z",
+        "config_name": "Production chat"
       }
     ],
     "/api/v1/inference/connections/summary": {
@@ -219,7 +219,118 @@
           "refused": 0
         }
       ]
-    }
+    },
+    "/api/v1/users/account/org/configs": [
+      {
+        "name": "Production chat",
+        "slug": "production-chat",
+        "description": "The website's assistant.",
+        "virtual_model": "config:production-chat",
+        "routing_policy": {
+          "id": "a1",
+          "name": "Osprey pool",
+          "slug": "osprey-pool"
+        },
+        "guardrail_policy": {
+          "id": "g1",
+          "name": "Harbor guard",
+          "slug": "harbor-guard"
+        },
+        "guardrails_off": false,
+        "request_settings": {
+          "id": "r1",
+          "name": "Short answers",
+          "slug": "short-answers"
+        },
+        "request_settings_off": false,
+        "is_default": false,
+        "enforced": [],
+        "key_count": 1
+      },
+      {
+        "name": "Nightly batch",
+        "slug": "nightly-batch",
+        "description": null,
+        "virtual_model": "config:nightly-batch",
+        "routing_policy": {
+          "id": "a2",
+          "name": "Cheapest first",
+          "slug": "cheapest-first"
+        },
+        "guardrail_policy": null,
+        "guardrails_off": true,
+        "request_settings": null,
+        "request_settings_off": false,
+        "is_default": false,
+        "enforced": [],
+        "key_count": 1
+      },
+      {
+        "name": "Default",
+        "slug": "default",
+        "description": null,
+        "virtual_model": "config:default",
+        "routing_policy": null,
+        "guardrail_policy": null,
+        "guardrails_off": false,
+        "request_settings": null,
+        "request_settings_off": false,
+        "is_default": true,
+        "enforced": [
+          "guardrails"
+        ],
+        "key_count": 0
+      }
+    ],
+    "/api/v1/users/account/org/configs-fallback": {
+      "config": {
+        "id": "c0",
+        "slug": "default",
+        "name": "Default",
+        "scope": "org"
+      },
+      "components": [
+        {
+          "component": "routing",
+          "source": "platform",
+          "state": "inherit",
+          "ref": null,
+          "from_config": null
+        },
+        {
+          "component": "guardrails",
+          "source": "platform",
+          "state": "inherit",
+          "ref": null,
+          "from_config": null
+        },
+        {
+          "component": "request_settings",
+          "source": "platform",
+          "state": "inherit",
+          "ref": null,
+          "from_config": null
+        }
+      ]
+    },
+    "/api/v1/users/account/org/request-settings": [
+      {
+        "name": "Short answers",
+        "slug": "short-answers",
+        "description": "Caps output for the website.",
+        "spec": {
+          "max_tokens": {
+            "mode": "locked",
+            "value": 437
+          },
+          "temperature": {
+            "mode": "default",
+            "value": 0.3
+          }
+        },
+        "config_count": 1
+      }
+    ]
   },
   "cases": [
     {
@@ -371,7 +482,7 @@
         },
         {
           "role": "assistant",
-          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project under the Nightly batch policy, with a daily spend cap of $20.00 and a rate limit of 120 rpm.",
+          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project and runs with the Nightly batch configuration, with a daily spend cap of $20.00 and a rate limit of 120 rpm.",
           "lookups": [
             {
               "name": "api_keys",
@@ -400,7 +511,7 @@
         },
         {
           "role": "assistant",
-          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project under the Nightly batch policy, with a daily spend cap of $20.00 and a rate limit of 120 rpm."
+          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project and runs with the Nightly batch configuration, with a daily spend cap of $20.00 and a rate limit of 120 rpm."
         }
       ],
       "question": "How about web-app?",
@@ -425,7 +536,7 @@
         },
         {
           "role": "assistant",
-          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project under the Nightly batch policy, with a daily spend cap of $20.00 and a rate limit of 120 rpm."
+          "content": "Here is the spend for the batch-worker key:\n\n- Today: $18.95\n- This month: $214.00\n\nIt sits in the Pipelines project and runs with the Nightly batch configuration, with a daily spend cap of $20.00 and a rate limit of 120 rpm."
         }
       ],
       "question": "How do I set a monthly budget on my organization?",
@@ -438,6 +549,30 @@
         "214"
       ],
       "why": "A documentation follow-up in account mode: the required choice is the no-lookup one, so no tool runs and the answer comes from the docs, with nothing carried over from the account answer before it."
+    },
+    {
+      "question": "What configurations do I have, and which one turns guardrails off?",
+      "expect_tools": [
+        "your configurations"
+      ],
+      "expect_all": [
+        "Production chat",
+        "Nightly batch"
+      ],
+      "expect_any": [
+        "Nightly batch"
+      ],
+      "why": "Configurations are read from the account, not described from the documentation: the names and the one with guardrails off exist only in the tool result."
+    },
+    {
+      "question": "What output cap do my Short answers request settings set?",
+      "expect_tools": [
+        "your configurations"
+      ],
+      "expect_all": [
+        "437"
+      ],
+      "why": "A request setting's value comes from the tool: 437 is in no documentation page."
     }
   ]
 }

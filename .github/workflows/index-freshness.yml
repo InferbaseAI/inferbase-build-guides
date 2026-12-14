@@ -1,0 +1,37 @@
+# Is the deployed support agent still answering from the docs as they are today?
+#
+# The docs change when the docs site deploys, not when this app does, so nothing in a normal
+# deploy notices an index that has gone stale. This asks the deployment what it was built from
+# (GET /api/index) and compares it with the docs, every day. It embeds nothing and needs no key.
+# A failed run emails whoever last changed this file: rebuild the index and deploy.
+#
+# Set the repository variable DEPLOYED_URL (Settings > Secrets and variables > Actions > Variables)
+# to your deployment's origin. Without it the job is skipped, so a fork does not fail.
+name: Index freshness
+
+on:
+  schedule:
+    - cron: '17 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: ${{ vars.DEPLOYED_URL != '' }}
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: customer-support-agent
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: customer-support-agent/package-lock.json
+      - run: npm ci
+      - run: npm run index:check -- --deployed "$DEPLOYED_URL"
+        env:
+          DEPLOYED_URL: ${{ vars.DEPLOYED_URL }}

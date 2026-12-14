@@ -9,6 +9,7 @@
     "build": "next build",
     "start": "next start",
     "index": "tsx scripts/build-index.ts",
+    "index:check": "tsx scripts/check-index.ts",
     "eval": "tsx scripts/eval.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
