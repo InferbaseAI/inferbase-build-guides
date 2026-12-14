@@ -117,6 +117,44 @@ export function withIdentifierHits(question: string, passages: IndexedPassage[],
   return [...first, ...hits.filter((h) => !first.some((f) => f.index === h.index))].slice(0, hits.length)
 }
 
+/** A word of a question or a passage: letters and digits, three or more, lowercased. */
+const words = (text: string): string[] => text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []
+
+/** A word is rare when at most this share of the passages (and at least `RARE_MIN`) use it. */
+const RARE_SHARE = 0.03
+const RARE_MIN = 5
+/** What a passage gains per rare word of the question it uses, in its text and, worth more, in its heading (its page and section names). */
+const RARE_IN_TEXT = 0.05
+const RARE_IN_HEADING = 0.1
+
+let wordSets: { of: IndexedPassage[]; text: Set<string>[]; heading: Set<string>[] } | null = null
+
+/**
+ * `scores` with a lift for the passages that use a rare word of the question. Nearness alone loses a
+ * short question to the wrong page: "Who are your subprocessors?" sat nearest six comparison passages
+ * that say "Inferbase" often, with the Subprocessors page seventh. A word few passages use (the name
+ * of a document, a feature, a code) says which page is meant; a word most passages use says nothing
+ * and lifts nothing.
+ */
+export function withRareWordLift(question: string, passages: IndexedPassage[], scores: { index: number; score: number }[]): { index: number; score: number }[] {
+  if (!wordSets || wordSets.of !== passages) {
+    wordSets = { of: passages, text: passages.map((p) => new Set(words(p.text))), heading: passages.map((p) => new Set(words(p.heading))) }
+  }
+  const sets = wordSets
+  const most = Math.max(RARE_MIN, Math.floor(passages.length * RARE_SHARE))
+  const rare = [...new Set(words(question))].filter((word) => {
+    const used = sets.text.reduce((n, set, i) => n + (set.has(word) || sets.heading[i].has(word) ? 1 : 0), 0)
+    return used > 0 && used <= most
+  })
+  if (rare.length === 0) return scores
+  return scores
+    .map(({ index, score }) => ({
+      index,
+      score: score + rare.reduce((lift, word) => lift + (sets.text[index].has(word) ? RARE_IN_TEXT : 0) + (sets.heading[index].has(word) ? RARE_IN_HEADING : 0), 0),
+    }))
+    .sort((a, b) => b.score - a.score)
+}
+
 /** The passages most relevant to `question`, numbered for citation as [1], [2], ... */
 export async function retrieve(question: string, k: number): Promise<{ passages: IndexedPassage[]; sources: Source[] }> {
   const index = loadIndex()
@@ -125,11 +163,15 @@ export async function retrieve(question: string, k: number): Promise<{ passages:
   const hits = withIdentifierHits(
     question,
     index.passages,
-    topK(
-      query,
-      index.passages.map((p) => p.embedding),
-      k,
-    ),
+    withRareWordLift(
+      question,
+      index.passages,
+      topK(
+        query,
+        index.passages.map((p) => p.embedding),
+        index.passages.length,
+      ),
+    ).slice(0, k),
   )
   const passages = hits.map((hit) => index.passages[hit.index])
   // One source per page, in first-hit order, so a page cited twice is listed once.

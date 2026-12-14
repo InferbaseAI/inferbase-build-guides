@@ -3,7 +3,7 @@ import { describe, it } from 'node:test'
 import { citedNumbers, normalizeCitations } from '../lib/citations'
 import { isGuardrailRefusal, readChunk } from '../lib/events'
 import { checkLimits, MemoryLimiter } from '../lib/rate-limit'
-import { identifiers, queryText, withIdentifierHits, type IndexedPassage } from '../lib/retrieval'
+import { identifiers, queryText, withIdentifierHits, withRareWordLift, type IndexedPassage } from '../lib/retrieval'
 import { appearanceScript, hslComponents, readAppearance } from '../lib/appearance'
 import { validateTurns } from '../lib/validate'
 import { normalize, topK } from '../lib/vector'
@@ -152,5 +152,20 @@ describe('identifiers: a question that quotes a code is answered by the passage 
   it('changes nothing for a question with no identifier, or one no passage spells', () => {
     assert.deepEqual(withIdentifierHits('How does routing work?', passages, nearest), nearest)
     assert.deepEqual(withIdentifierHits('What is no_such_code?', passages, nearest), nearest)
+  })
+})
+
+describe('withRareWordLift: a word few passages use says which page is meant', () => {
+  const passage = (heading: string, text: string): IndexedPassage => ({ id: heading, title: heading, url: `https://example.com/${heading}`, heading, text, embedding: [] })
+  const passages = [
+    ...Array.from({ length: 8 }, (_, i) => passage(`Compare ${i}`, 'How the gateway differs from the other gateway.')),
+    passage('Subprocessors', 'The third parties that process data for the gateway.'),
+  ]
+  const scores = passages.map((_, index) => ({ index, score: index === 8 ? 0.65 : 0.7 }))
+  it('lifts the passage that uses the rare word past nearer ones', () => {
+    assert.equal(withRareWordLift('Who are your subprocessors?', passages, scores)[0].index, 8)
+  })
+  it('leaves the order alone when every word of the question is common or unknown', () => {
+    assert.deepEqual(withRareWordLift('How does the gateway differ?', passages, scores), scores)
   })
 })
